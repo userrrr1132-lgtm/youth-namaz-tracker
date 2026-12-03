@@ -13,38 +13,157 @@
 <body><div class="wrap">
 <header class="nav"><div class="brand"><div class="logo">☾</div><div>Youth Namaz Tracker<small style="display:block;font-size:11px;font-weight:500">Build consistency. Grow together.</small></div></div><div><small id="userLabel">Guest view</small> <button class="secondary" id="accountBtn">Sign in</button></div></header>
 <section class="hero"><div><div class="eyebrow">A community of consistency</div><h1>Make every prayer<br><span style="color:var(--gold)">count.</span></h1><p>Track your daily prayers, build a steady routine, and encourage one another through a positive community leaderboard.</p><button id="joinBtn">Join the tracker</button></div><div class="hero-card"><div class="crescent">☾</div><h3>Five prayers. One daily habit.</h3><p>Small consistent steps can make a meaningful difference.</p></div></section>
-<div class="grid"><section class="panel"><div class="between"><h2>Daily Prayer Check-in</h2><span class="muted" id="today"></span></div><p class="sub">Sign in to record your own daily check-in.</p><div id="prayers"></div><div class="progress"><div class="bar" id="bar"></div></div><div class="between"><small class="muted" id="count">0 of 5 completed</small><button id="submitBtn" disabled>Submit today's record</button></div><div class="notice">Please submit honestly. This tracker is designed for personal consistency, not pressure or judgement.</div></section>
-<section class="panel"><div class="between"><h2>Leaderboard</h2><span style="color:var(--gold);font-size:12px">🏆 Community</span></div><p class="sub">Top participants by submitted prayer check-ins.</p><div class="tabs"><button class="active" data-period="week">This week</button><button data-period="month">This month</button><button data-period="all">All time</button></div><div id="leaderboard" style="margin-top:12px"></div><div class="notice">Only submitted records count. Rankings are based on the number of prayer check-ins recorded.</div></section></div>
+<div class="grid"><section class="panel"><div class="between"><h2>Daily Prayer Check-in</h2><span class="muted" id="today"></span></div><p class="sub">Sign in to save your own daily check-in online.</p><div id="prayers"></div><div class="progress"><div class="bar" id="bar"></div></div><div class="between"><small class="muted" id="count">0 of 5 completed</small><button id="submitBtn" disabled>Save today's record</button></div><div class="notice">Please submit honestly. This tracker is designed for personal consistency, not pressure or judgement.</div></section>
+<section class="panel"><div class="between"><h2>Leaderboard</h2><span style="color:var(--gold);font-size:12px">🏆 Community</span></div><p class="sub">Top participants by prayer check-ins saved online.</p><div class="tabs"><button class="active" data-period="week">This week</button><button data-period="month">This month</button><button data-period="all">All time</button></div><div id="leaderboard" style="margin-top:12px"></div><div class="notice">Rankings show totals only. Display names and prayer totals are visible to the community.</div></section></div>
 <div class="sectionhead"><div><h2 style="margin:0">How it works</h2><div class="muted" style="font-size:13px">Simple, respectful and community-focused.</div></div></div>
 <div class="grid"><div class="panel"><h2>1. Create your account</h2><p class="sub">Choose a display name and username to join the tracker.</p><h2>2. Check in daily</h2><p class="sub">Mark the prayers you have completed and submit one daily record.</p></div><div class="panel"><h2>3. Encourage each other</h2><p class="sub">See weekly and monthly community rankings, with top participants highlighted.</p><h2>4. Celebrate consistency</h2><p class="sub">Use the leaderboard as encouragement, while remembering that worship is personal.</p></div></div>
-<div class="footer">Youth Namaz Tracker · A community project · Demo preview</div></div>
-<div class="modalback" id="modal"><div class="modal"><h2 id="modalTitle">Create your account</h2><p class="sub">This preview uses a temporary demo account on this device only.</p><input id="displayName" placeholder="Your display name"><input id="username" placeholder="Username"><input id="password" type="password" placeholder="Password (demo only)"><div class="actions"><button class="secondary" id="cancel">Cancel</button><button id="continue">Create account</button></div><div class="notice">Demo only: account authentication is not secure or shared online. A real public website needs a secure database and authentication service.</div></div></div><div class="toast" id="toast"></div>
+<div class="footer">Youth Namaz Tracker · A community project</div></div>
+<div class="modalback" id="modal"><div class="modal"><h2 id="modalTitle">Create your account</h2><p class="sub" id="authHelp">Create an account with your email address.</p><input id="displayName" placeholder="Your display name"><input id="email" type="email" autocomplete="email" placeholder="Email address"><input id="password" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)"><div class="actions"><button class="secondary" id="cancel">Cancel</button><button id="continue">Create account</button></div><button class="secondary" id="switchAuth" style="width:100%;margin-top:10px">Already have an account? Sign in</button><div class="notice">Your email is used for sign-in. Your display name and prayer totals may appear on the community leaderboard.</div></div></div><div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SUPABASE_URL = "https://kdwhzwirxsgiojxszzoz.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rG6NIZdZWLfFbyOz1vVO_g_vIpJk2UI";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 const prayersList=["Fajr","Dhuhr","Asr","Maghrib","Isha"];
 const $=id=>document.getElementById(id);
-let currentUser=null, accounts={}, checked=new Set(), period="week";
-const today=new Date(); const dayKey=today.toISOString().slice(0,10);
+let currentUser=null, checked=new Set(), period="week", authMode="signup";
+const today=new Date();
+const dayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,"0"),String(today.getDate()).padStart(2,"0")].join("-");
 $("today").textContent=today.toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
-function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",2600)}
-function openModal(){ $("modal").style.display="grid"; $("displayName").value="";$("username").value="";$("password").value=""; }
-function closeModal(){ $("modal").style.display="none"; }
-function renderPrayers(){
- $("prayers").innerHTML=prayersList.map(p=>`<label class="prayer"><strong>${p}</strong><span class="check"><input type="checkbox" data-prayer="${p}" ${checked.has(p)?"checked":""} ${!currentUser?"disabled":""}> Completed</span></label>`).join("");
- document.querySelectorAll("[data-prayer]").forEach(el=>el.addEventListener("change",e=>{e.target.checked?checked.add(e.target.dataset.prayer):checked.delete(e.target.dataset.prayer);updateProgress()}));updateProgress();
+function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",3000)}
+function openModal(mode="signup"){
+  authMode=mode;
+  $("modal").style.display="grid";
+  $("displayName").value="";
+  $("email").value="";
+  $("password").value="";
+  $("displayName").style.display=mode==="signup"?"block":"none";
+  $("modalTitle").textContent=mode==="signup"?"Create your account":"Sign in";
+  $("authHelp").textContent=mode==="signup"?"Create an account with your email address.":"Sign in to your Youth Namaz Tracker account.";
+  $("continue").textContent=mode==="signup"?"Create account":"Sign in";
+  $("switchAuth").textContent=mode==="signup"?"Already have an account? Sign in":"New here? Create an account";
 }
-function updateProgress(){let n=checked.size;$("count").textContent=`${n} of 5 completed`;$("bar").style.width=(n*20)+"%";$("submitBtn").disabled=!currentUser||n===0;}
-function records(){try{return JSON.parse(localStorage.getItem("ynt_demo_records")||"[]")}catch{return []}}
-function saveRecord(){let all=records();let existing=all.findIndex(r=>r.user===currentUser.username&&r.date===dayKey);let row={user:currentUser.username,name:currentUser.name,date:dayKey,prayers:[...checked]};if(existing>=0)all[existing]=row;else all.push(row);localStorage.setItem("ynt_demo_records",JSON.stringify(all));toast("Today's demo record has been saved on this device.");renderBoard();}
-function renderBoard(){
- let now=new Date(), data=records().filter(r=>{let d=new Date(r.date+"T12:00:00");if(period==="week"){let start=new Date(now);start.setDate(now.getDate()-6);return d>=new Date(start.toDateString())&&d<=now;}if(period==="month")return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();return true;});
- let sums={};data.forEach(r=>{sums[r.user]??={name:r.name,total:0};sums[r.user].total+=r.prayers.length;});let rows=Object.values(sums).sort((a,b)=>b.total-a.total).slice(0,10);
- $("leaderboard").innerHTML=rows.length?rows.map((r,i)=>`<div class="rank"><div class="medal">${["🥇","🥈","🥉"][i]||"⭐"}</div><div><strong>${escapeHtml(r.name)}</strong><small>${i===0?"Top participant":i===1?"Runner-up":i===2?"Third place":"Participant"}</small></div><div class="score">${r.total} <small style="color:var(--muted);font-weight:500">prayers</small></div></div>`).join(""):`<p class="muted" style="padding:18px 4px">No records yet. Be the first to check in!</p>`;
+function closeModal(){$("modal").style.display="none";}
+function renderPrayers(){
+  $("prayers").innerHTML=prayersList.map(p=>`<label class="prayer"><strong>${p}</strong><span class="check"><input type="checkbox" data-prayer="${p}" ${checked.has(p)?"checked":""} ${!currentUser?"disabled":""}> Completed</span></label>`).join("");
+  document.querySelectorAll("[data-prayer]").forEach(el=>el.addEventListener("change",e=>{
+    e.target.checked?checked.add(e.target.dataset.prayer):checked.delete(e.target.dataset.prayer);
+    updateProgress();
+  }));
+  updateProgress();
+}
+function updateProgress(){
+  const n=checked.size;
+  $("count").textContent=`${n} of 5 completed`;
+  $("bar").style.width=(n*20)+"%";
+  $("submitBtn").disabled=!currentUser||n===0;
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-$("accountBtn").onclick=()=>currentUser?logout():openModal();$("joinBtn").onclick=openModal;$("cancel").onclick=closeModal;
-$("continue").onclick=()=>{let name=$("displayName").value.trim(),username=$("username").value.trim().toLowerCase(),password=$("password").value;if(!name||!username||!password){toast("Please complete all fields.");return;}if(!/^[a-z0-9_]{3,20}$/.test(username)){toast("Username: 3–20 letters, numbers or underscores.");return;}accounts[username]={name,password};currentUser={name,username};$("userLabel").textContent="Signed in as "+name;$("accountBtn").textContent="Log out";closeModal();checked=new Set();renderPrayers();toast("Welcome to Youth Namaz Tracker!");};
-function logout(){currentUser=null;checked.clear();$("userLabel").textContent="Guest view";$("accountBtn").textContent="Sign in";renderPrayers();toast("You have signed out.");}
-$("submitBtn").onclick=()=>{if(!currentUser)return;saveRecord();};
-document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{period=b.dataset.period;document.querySelectorAll("[data-period]").forEach(x=>x.classList.toggle("active",x===b));renderBoard();});
-renderPrayers();renderBoard();
+async function loadToday(){
+  checked.clear();
+  if(currentUser){
+    const {data,error}=await supabase.from("prayer_logs").select("fajr,dhuhr,asr,maghrib,isha").eq("user_id",currentUser.id).eq("prayer_date",dayKey).maybeSingle();
+    if(error){console.error(error);toast("Could not load today's record.");}
+    else if(data){
+      if(data.fajr)checked.add("Fajr");
+      if(data.dhuhr)checked.add("Dhuhr");
+      if(data.asr)checked.add("Asr");
+      if(data.maghrib)checked.add("Maghrib");
+      if(data.isha)checked.add("Isha");
+    }
+  }
+  renderPrayers();
+}
+async function saveRecord(){
+  if(!currentUser)return;
+  const row={
+    user_id:currentUser.id, prayer_date:dayKey,
+    fajr:checked.has("Fajr"), dhuhr:checked.has("Dhuhr"),
+    asr:checked.has("Asr"), maghrib:checked.has("Maghrib"),
+    isha:checked.has("Isha")
+  };
+  const {error}=await supabase.from("prayer_logs").upsert(row,{onConflict:"user_id,prayer_date"});
+  if(error){console.error(error);toast("Save failed: "+error.message);return;}
+  toast("Today's prayer record has been saved online.");
+  renderBoard();
+}
+async function renderBoard(){
+  $("leaderboard").innerHTML='<p class="muted" style="padding:18px 4px">Loading leaderboard…</p>';
+  const {data,error}=await supabase.rpc("get_prayer_leaderboard",{period_name:period});
+  if(error){
+    console.error(error);
+    $("leaderboard").innerHTML='<p class="muted" style="padding:18px 4px">Leaderboard setup is not finished yet. Run the leaderboard SQL file provided with this website.</p>';
+    return;
+  }
+  const rows=(data||[]).slice(0,10);
+  $("leaderboard").innerHTML=rows.length?rows.map((r,i)=>`<div class="rank"><div class="medal">${["🥇","🥈","🥉"][i]||"⭐"}</div><div><strong>${escapeHtml(r.display_name||"Participant")}</strong><small>${i===0?"Top participant":i===1?"Runner-up":i===2?"Third place":"Participant"}</small></div><div class="score">${r.total} <small style="color:var(--muted);font-weight:500">prayers</small></div></div>`).join(""):'<p class="muted" style="padding:18px 4px">No records yet. Be the first to check in!</p>';
+}
+async function setSession(session){
+  currentUser=session?.user||null;
+  if(currentUser){
+    const fallback=(currentUser.email||"participant").split("@")[0];
+    const displayName=(currentUser.user_metadata?.display_name||fallback).trim();
+    const {error}=await supabase.from("profiles").upsert({id:currentUser.id,display_name:displayName},{onConflict:"id"});
+    if(error)console.error("Profile save:",error);
+    $("userLabel").textContent="Signed in as "+displayName;
+    $("accountBtn").textContent="Log out";
+  }else{
+    $("userLabel").textContent="Guest view";
+    $("accountBtn").textContent="Sign in";
+  }
+  await loadToday();
+}
+async function submitAuth(){
+  const email=$("email").value.trim();
+  const password=$("password").value;
+  const name=$("displayName").value.trim();
+  if(!email||!password||(authMode==="signup"&&!name)){toast("Please complete all required fields.");return;}
+  if(password.length<6){toast("Password must be at least 6 characters.");return;}
+  $("continue").disabled=true;
+  try{
+    if(authMode==="signup"){
+      const {data,error}=await supabase.auth.signUp({email,password,options:{data:{display_name:name}}});
+      if(error)throw error;
+      if(data.session){
+        await setSession(data.session);
+        closeModal();
+        toast("Account created successfully.");
+      }else{
+        closeModal();
+        toast("Check your email to confirm your account, then sign in.");
+      }
+    }else{
+      const {data,error}=await supabase.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      await setSession(data.session);
+      closeModal();
+      toast("You are signed in.");
+    }
+  }catch(error){toast(error.message||"Authentication failed.");}
+  finally{$("continue").disabled=false;}
+}
+async function logout(){
+  const {error}=await supabase.auth.signOut();
+  if(error){toast(error.message);return;}
+  checked.clear();
+  await setSession(null);
+  toast("You have signed out.");
+}
+$("accountBtn").onclick=()=>currentUser?logout():openModal("signin");
+$("joinBtn").onclick=()=>openModal("signup");
+$("cancel").onclick=closeModal;
+$("continue").onclick=submitAuth;
+$("switchAuth").onclick=()=>openModal(authMode==="signup"?"signin":"signup");
+$("submitBtn").onclick=saveRecord;
+document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{
+  period=b.dataset.period;
+  document.querySelectorAll("[data-period]").forEach(x=>x.classList.toggle("active",x===b));
+  renderBoard();
+});
+supabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>setSession(session),0);});
+(async()=>{
+  const {data:{session}}=await supabase.auth.getSession();
+  await setSession(session);
+  await renderBoard();
+})();
 </script></body></html>
