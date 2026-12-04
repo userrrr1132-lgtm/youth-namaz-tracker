@@ -81,7 +81,7 @@ async function submitAuth(){
   if(password.length<6){toast("Password must be at least 6 characters.");return;}
   $("continue").disabled=true;
   try{
-    if(authMode==="signup"){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;
+    if(authMode==="signup"){const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:"https://userrrr1132-lgtm.github.io/youth-namaz-tracker/",data:{display_name:name}}});if(error)throw error;
       if(data.session){await setSession(data.session);closeModal();toast("Account created successfully.");}
       else{closeModal();toast("Check your email to confirm your account, then sign in.");}
     }else{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;await setSession(data.session);closeModal();toast("You are signed in.");}
